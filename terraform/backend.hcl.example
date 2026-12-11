@@ -1,0 +1,4 @@
+bucket       = "vivek-terraform-291132479359-us-east-1-an"
+key          = "packer-nginx/us-east-1/terraform.tfstate"
+region       = "us-east-1"
+use_lockfile = true

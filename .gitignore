@@ -36,6 +36,7 @@ override.tf.json
 # Packer build output
 packer/manifest.json
 floci/packer/manifest.json
+terraform/backend.hcl
 
 # Python test artifacts
 __pycache__/

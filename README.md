@@ -38,27 +38,29 @@ packer build -var 'aws_region=us-west-2' -var 'instance_type=t3.small' .
 ## Launch instances manually
 
 Copy `terraform/terraform.tfvars.example` to `terraform/terraform.tfvars`, then
-replace both example AMI IDs with the IDs printed by Packer and set your VPC and
-subnet IDs. The subnet must have a route to an internet gateway for the public
-website URLs to work.
+replace the example AMI IDs with the IDs printed by Packer and set the region,
+VPC ID, and subnet ID. These are Terraform input variables in the tfvars file,
+so no GitHub configuration is needed to run Terraform locally. The subnet must
+have a route to an internet gateway for the public website URLs to work.
 
-From the `terraform` directory:
+Copy `terraform/backend.hcl.example` to `terraform/backend.hcl`. It is
+preconfigured with the provided state bucket in `us-east-1`; change these if
+you use another bucket or region. Backend configuration is separate from
+Terraform input variables, because Terraform must know where state lives before
+it can load the configuration.
+
+From the repository root:
 
 ```sh
-AWS_REGION=us-east-1
-terraform init \
-  -backend-config="bucket=YOUR_TERRAFORM_STATE_BUCKET" \
-  -backend-config="key=packer-nginx/${AWS_REGION}/terraform.tfstate" \
-  -backend-config="region=${AWS_REGION}" \
-  -backend-config="use_lockfile=true"
-terraform plan
-terraform apply
+terraform -chdir=terraform init -backend-config=backend.hcl
+terraform -chdir=terraform plan
+terraform -chdir=terraform apply
 ```
 
 Terraform outputs instance IDs, public IPs, and website URLs keyed by operating
-system. When finished, run `terraform destroy` from the same directory to remove
-the instances and security group. AMIs created by Packer remain in your AWS
-account and may be deregistered separately when no longer needed.
+system. When finished, run `terraform -chdir=terraform destroy` to remove the
+instances and security group. AMIs created by Packer remain in your AWS account
+and may be deregistered separately when no longer needed.
 
 ## GitHub Actions
 
@@ -71,15 +73,13 @@ The **Build and deploy Nginx AMIs** workflow is manually triggered from the
 Actions tab. It runs the installer tests, builds both AMIs, extracts their IDs
 from the Packer manifest, then runs Terraform format, validation, and plan. Set
 the workflow's `apply` input to `true` to apply that plan and launch both EC2
-instances.
+instances. Supply the AWS region, VPC ID, subnet ID, and state bucket as inputs
+when starting the workflow. It writes the region, VPC, subnet, and generated AMI
+IDs to a temporary Terraform variable file, following the same variables used
+in the local `terraform.tfvars` example.
 
-Configure these repository settings before running the workflow:
+Configure these repository secrets before running the workflow:
 
-- **Actions variable `AWS_REGION`** (optional; defaults to `us-east-1`)
-- **Actions variable `VPC_ID`**
-- **Actions variable `SUBNET_ID`**
-- **Actions variable `TF_STATE_BUCKET`**: existing S3 bucket for Terraform state
-  in the configured AWS region
 - **Actions secret `AWS_ROLE_ARN`**: IAM role ARN trusted for GitHub OIDC
   (recommended). The role trust policy must allow this repository's GitHub
   Actions identity to assume it.
