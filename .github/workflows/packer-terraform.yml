@@ -3,6 +3,24 @@ name: Build and deploy Nginx AMIs
 on:
   workflow_dispatch:
     inputs:
+      aws_region:
+        description: AWS region for the AMIs, instances, and Terraform state
+        required: true
+        default: us-east-1
+        type: string
+      vpc_id:
+        description: Existing VPC ID in the selected region
+        required: true
+        type: string
+      subnet_id:
+        description: Public subnet ID in the selected VPC
+        required: true
+        type: string
+      tf_state_bucket:
+        description: Existing S3 bucket for Terraform state in the selected region
+        required: true
+        default: vivek-terraform-291132479359-us-east-1-an
+        type: string
       apply:
         description: Apply the Terraform plan and launch both EC2 instances
         required: true
@@ -14,7 +32,7 @@ permissions:
   id-token: write
 
 concurrency:
-  group: nginx-ami-${{ vars.AWS_REGION || 'us-east-1' }}
+  group: nginx-ami-${{ inputs.aws_region }}
   cancel-in-progress: false
 
 jobs:
@@ -23,11 +41,8 @@ jobs:
     environment:
       name: ${{ inputs.apply && 'production' || 'terraform-plan' }}
     env:
-      AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
-      TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
-      TF_VAR_aws_region: ${{ vars.AWS_REGION || 'us-east-1' }}
-      TF_VAR_vpc_id: ${{ vars.VPC_ID }}
-      TF_VAR_subnet_id: ${{ vars.SUBNET_ID }}
+      AWS_REGION: ${{ inputs.aws_region }}
+      TF_STATE_BUCKET: ${{ inputs.tf_state_bucket }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -43,25 +58,57 @@ jobs:
         with:
           terraform_version: 1.10.5
 
-      - name: Configure AWS credentials
+      - name: Check AWS credentials configuration
+        id: credentials
+        env:
+          AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -n "$AWS_ROLE_ARN" ]; then
+            echo "Using GitHub OIDC role assumption."
+            echo "auth_method=oidc" >> "$GITHUB_OUTPUT"
+          elif [ -n "$AWS_ACCESS_KEY_ID" ] && [ -n "$AWS_SECRET_ACCESS_KEY" ]; then
+            echo "Using static AWS access keys."
+            echo "auth_method=access-keys" >> "$GITHUB_OUTPUT"
+          else
+            echo "Configure AWS_ROLE_ARN (recommended), or both AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY as Actions secrets." >&2
+            exit 1
+          fi
+
+      - name: Configure AWS credentials with OIDC
+        if: ${{ steps.credentials.outputs.auth_method == 'oidc' }}
         uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
 
+      - name: Configure AWS credentials with access keys
+        if: ${{ steps.credentials.outputs.auth_method == 'access-keys' }}
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
+          aws-region: ${{ env.AWS_REGION }}
+
       - name: Check required configuration
+        env:
+          VPC_ID: ${{ inputs.vpc_id }}
+          SUBNET_ID: ${{ inputs.subnet_id }}
         run: |
           set -euo pipefail
           if [ -z "$TF_STATE_BUCKET" ]; then
-            echo "Missing required GitHub Actions variable: TF_STATE_BUCKET" >&2
+            echo "The Terraform state bucket input is required." >&2
             exit 1
           fi
-          if [ -z "$TF_VAR_vpc_id" ]; then
-            echo "Missing required GitHub Actions variable: VPC_ID" >&2
+          if [ -z "$VPC_ID" ]; then
+            echo "The VPC ID input is required." >&2
             exit 1
           fi
-          if [ -z "$TF_VAR_subnet_id" ]; then
-            echo "Missing required GitHub Actions variable: SUBNET_ID" >&2
+          if [ -z "$SUBNET_ID" ]; then
+            echo "The subnet ID input is required." >&2
             exit 1
           fi
 
@@ -82,9 +129,34 @@ jobs:
           echo "al2023_ami_id=$al2023_ami_id" >> "$GITHUB_OUTPUT"
           echo "ubuntu_ami_id=$ubuntu_ami_id" >> "$GITHUB_OUTPUT"
 
-      - name: Terraform format, initialize, validate, and plan
+      - name: Write Terraform variable file
+        working-directory: terraform
         env:
-          TF_VAR_ami_ids: '{"amazon_linux_2023":"${{ steps.amis.outputs.al2023_ami_id }}","ubuntu":"${{ steps.amis.outputs.ubuntu_ami_id }}"}'
+          AWS_REGION: ${{ inputs.aws_region }}
+          VPC_ID: ${{ inputs.vpc_id }}
+          SUBNET_ID: ${{ inputs.subnet_id }}
+          AL2023_AMI_ID: ${{ steps.amis.outputs.al2023_ami_id }}
+          UBUNTU_AMI_ID: ${{ steps.amis.outputs.ubuntu_ami_id }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          values = {
+              "aws_region": os.environ["AWS_REGION"],
+              "ami_ids": {
+                  "amazon_linux_2023": os.environ["AL2023_AMI_ID"],
+                  "ubuntu": os.environ["UBUNTU_AMI_ID"],
+              },
+              "instance_type": "t3.micro",
+              "vpc_id": os.environ["VPC_ID"],
+              "subnet_id": os.environ["SUBNET_ID"],
+          }
+          Path("terraform.tfvars.json").write_text(json.dumps(values, indent=2) + "\n")
+          PY
+
+      - name: Terraform format, initialize, validate, and plan
         run: |
           set -euo pipefail
           terraform -chdir=terraform fmt -check -recursive
@@ -98,6 +170,4 @@ jobs:
 
       - name: Apply Terraform plan
         if: ${{ inputs.apply }}
-        env:
-          TF_VAR_ami_ids: '{"amazon_linux_2023":"${{ steps.amis.outputs.al2023_ami_id }}","ubuntu":"${{ steps.amis.outputs.ubuntu_ami_id }}"}'
         run: terraform -chdir=terraform apply -input=false -auto-approve nginx.tfplan
