@@ -81,11 +81,22 @@ Configure these repository settings before running the workflow:
 - **Actions variable `TF_STATE_BUCKET`**: existing S3 bucket for Terraform state
   in the configured AWS region
 - **Actions secret `AWS_ROLE_ARN`**: IAM role ARN trusted for GitHub OIDC
+  (recommended). The role trust policy must allow this repository's GitHub
+  Actions identity to assume it.
 
-The IAM role needs permissions for Packer image builds, EC2 and security group
-management, and access to the state bucket (including S3 state locking). Restrict
-its OIDC trust policy to this repository. Configure required reviewers on the
-GitHub `production` environment to gate workflow runs with `apply=true`.
+Alternatively, configure **Actions secrets** `AWS_ACCESS_KEY_ID` and
+`AWS_SECRET_ACCESS_KEY`. For temporary STS credentials, also set
+`AWS_SESSION_TOKEN`. If `AWS_ROLE_ARN` is present, the workflow uses OIDC;
+otherwise it uses the access-key secrets. Add repository secrets under
+**Settings → Secrets and variables → Actions → Repository secrets** so they
+are available to both the `terraform-plan` and `production` environments.
+
+Use an IAM identity with permissions for Packer image builds, EC2 and security
+group management, and access to the state bucket (including S3 state locking).
+Restrict the OIDC trust policy to this repository. Long-lived access keys are
+less secure than OIDC and should be avoided when role assumption is available.
+Configure required reviewers on the GitHub `production` environment to gate
+workflow runs with `apply=true`.
 
 The workflow manages two billable EC2 instances when apply is enabled. Run
 `terraform destroy` with the same backend configuration to remove them.

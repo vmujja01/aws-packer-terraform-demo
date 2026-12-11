@@ -43,10 +43,39 @@ jobs:
         with:
           terraform_version: 1.10.5
 
-      - name: Configure AWS credentials
+      - name: Check AWS credentials configuration
+        id: credentials
+        env:
+          AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -n "$AWS_ROLE_ARN" ]; then
+            echo "Using GitHub OIDC role assumption."
+            echo "auth_method=oidc" >> "$GITHUB_OUTPUT"
+          elif [ -n "$AWS_ACCESS_KEY_ID" ] && [ -n "$AWS_SECRET_ACCESS_KEY" ]; then
+            echo "Using static AWS access keys."
+            echo "auth_method=access-keys" >> "$GITHUB_OUTPUT"
+          else
+            echo "Configure AWS_ROLE_ARN (recommended), or both AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY as Actions secrets." >&2
+            exit 1
+          fi
+
+      - name: Configure AWS credentials with OIDC
+        if: ${{ steps.credentials.outputs.auth_method == 'oidc' }}
         uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Configure AWS credentials with access keys
+        if: ${{ steps.credentials.outputs.auth_method == 'access-keys' }}
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
           aws-region: ${{ env.AWS_REGION }}
 
       - name: Check required configuration
