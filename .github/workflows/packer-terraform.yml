@@ -124,8 +124,14 @@ jobs:
         working-directory: packer
         run: |
           set -euo pipefail
-          al2023_ami_id="$(jq -er '.builds[] | select(.name == "amazon-ebs.amazon_linux_2023") | .artifact_id | split(":")[-1]' manifest.json)"
-          ubuntu_ami_id="$(jq -er '.builds[] | select(.name == "amazon-ebs.ubuntu") | .artifact_id | split(":")[-1]' manifest.json)"
+          al2023_ami_id="$(jq -er '
+            [.builds[] | select(.custom_data.os == "amazon_linux_2023") | .artifact_id | split(":")[-1]]
+            | if length == 1 then .[0] else error("Expected one Amazon Linux 2023 AMI in manifest; found \(length)") end
+          ' manifest.json)"
+          ubuntu_ami_id="$(jq -er '
+            [.builds[] | select(.custom_data.os == "ubuntu") | .artifact_id | split(":")[-1]]
+            | if length == 1 then .[0] else error("Expected one Ubuntu AMI in manifest; found \(length)") end
+          ' manifest.json)"
           echo "al2023_ami_id=$al2023_ami_id" >> "$GITHUB_OUTPUT"
           echo "ubuntu_ami_id=$ubuntu_ami_id" >> "$GITHUB_OUTPUT"
 
