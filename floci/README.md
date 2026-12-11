@@ -46,8 +46,8 @@ once before running the template:
 ```sh
 cd floci/packer
 packer plugins install github.com/hashicorp/amazon
-packer validate nginx.pkr.json
-packer build -parallel-builds=1 nginx.pkr.json
+packer validate nginx.json
+packer build -parallel-builds=1 nginx.json
 ```
 
 The single SSH port in the compose configuration requires sequential builds.

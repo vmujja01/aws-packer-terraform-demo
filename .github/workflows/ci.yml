@@ -46,7 +46,8 @@ jobs:
           packer validate packer
           packer init floci/packer/nginx.pkr.hcl
           packer validate floci/packer/nginx.pkr.hcl
-          packer validate floci/packer/nginx.pkr.json
+          packer plugins install github.com/hashicorp/amazon
+          packer validate floci/packer/nginx.json
 
       - name: Set up Terraform
         uses: hashicorp/setup-terraform@v3
