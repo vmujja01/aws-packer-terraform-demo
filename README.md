@@ -93,3 +93,9 @@ require AWS access or root privileges:
 ```sh
 python3 -m unittest discover -s tests -v
 ```
+
+## Run locally with Floci
+
+The separate [`floci/`](floci/) example includes equivalent Packer HCL2 and
+JSON templates plus Terraform configuration to build and launch both local
+Nginx AMIs using the Floci AWS emulator.

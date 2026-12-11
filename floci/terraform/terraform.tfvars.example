@@ -1,0 +1,4 @@
+ami_ids = {
+  amazon_linux_2023 = "ami-replace-with-packer-output"
+  ubuntu            = "ami-replace-with-packer-output"
+}

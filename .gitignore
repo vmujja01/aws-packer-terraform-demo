@@ -35,6 +35,7 @@ override.tf.json
 
 # Packer build output
 packer/manifest.json
+floci/packer/manifest.json
 
 # Python test artifacts
 __pycache__/
