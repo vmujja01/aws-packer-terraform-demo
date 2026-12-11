@@ -62,6 +62,11 @@ account and may be deregistered separately when no longer needed.
 
 ## GitHub Actions
 
+The **CI** workflow runs automatically for pushes to `main` and `feature/**`
+branches and for pull requests targeting `main`. It runs the unit tests,
+ShellCheck, Packer formatting and validation, and Terraform formatting and
+validation. These checks do not use AWS credentials or create cloud resources.
+
 The **Build and deploy Nginx AMIs** workflow is manually triggered from the
 Actions tab. It runs the installer tests, builds both AMIs, extracts their IDs
 from the Packer manifest, then runs Terraform format, validation, and plan. Set
