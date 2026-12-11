@@ -1,0 +1,66 @@
+{
+  "variables": {
+    "aws_region": "us-east-1",
+    "instance_type": "t3.micro"
+  },
+  "builders": [
+    {
+      "type": "amazon-ebs",
+      "name": "amazon_linux_2023",
+      "region": "{{user `aws_region`}}",
+      "source_ami": "ami-0abcdef1234567891",
+      "instance_type": "{{user `instance_type`}}",
+      "ssh_username": "root",
+      "ssh_host": "127.0.0.1",
+      "ssh_port": 2222,
+      "ssh_timeout": "10m",
+      "custom_endpoint_ec2": "http://localhost:4566",
+      "access_key": "test",
+      "secret_key": "test",
+      "skip_credential_validation": true,
+      "skip_region_validation": true,
+      "skip_metadata_api_check": true,
+      "ami_name": "floci-nginx-al2023-{{timestamp}}",
+      "tags": {
+        "BaseOS": "Amazon Linux 2023",
+        "Name": "floci-nginx-al2023"
+      }
+    },
+    {
+      "type": "amazon-ebs",
+      "name": "ubuntu",
+      "region": "{{user `aws_region`}}",
+      "source_ami": "ami-ubuntu2404-amd64",
+      "instance_type": "{{user `instance_type`}}",
+      "ssh_username": "root",
+      "ssh_host": "127.0.0.1",
+      "ssh_port": 2222,
+      "ssh_timeout": "10m",
+      "custom_endpoint_ec2": "http://localhost:4566",
+      "access_key": "test",
+      "secret_key": "test",
+      "skip_credential_validation": true,
+      "skip_region_validation": true,
+      "skip_metadata_api_check": true,
+      "ami_name": "floci-nginx-ubuntu2404-{{timestamp}}",
+      "tags": {
+        "BaseOS": "Ubuntu 24.04",
+        "Name": "floci-nginx-ubuntu2404"
+      }
+    }
+  ],
+  "provisioners": [
+    {
+      "type": "shell",
+      "script": "{{template_dir}}/scripts/install-nginx.sh",
+      "execute_command": "chmod +x {{ .Path }}; {{ .Path }}"
+    }
+  ],
+  "post-processors": [
+    {
+      "type": "manifest",
+      "output": "manifest.json",
+      "strip_path": true
+    }
+  ]
+}

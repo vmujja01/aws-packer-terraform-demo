@@ -31,6 +31,15 @@ override.tf.json
 
 # Include tfplan files to ignore the plan output of command: terraform plan -out=tfplan
 # example: *tfplan*
+*.tfplan
+
+# Packer build output
+packer/manifest.json
+floci/packer/manifest.json
+
+# Python test artifacts
+__pycache__/
+*.py[cod]
 
 # Ignore CLI configuration files
 .terraformrc
