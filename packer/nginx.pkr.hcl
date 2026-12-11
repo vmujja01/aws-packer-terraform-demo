@@ -69,10 +69,8 @@ source "amazon-ebs" "ubuntu" {
 }
 
 build {
-  sources = [
-    "source.amazon-ebs.amazon_linux_2023",
-    "source.amazon-ebs.ubuntu",
-  ]
+  name    = "amazon_linux_2023"
+  sources = ["source.amazon-ebs.amazon_linux_2023"]
 
   provisioner "shell" {
     script          = "${path.root}/scripts/install-nginx.sh"
@@ -82,5 +80,26 @@ build {
   post-processor "manifest" {
     output     = "manifest.json"
     strip_path = true
+    custom_data = {
+      os = "amazon_linux_2023"
+    }
+  }
+}
+
+build {
+  name    = "ubuntu"
+  sources = ["source.amazon-ebs.ubuntu"]
+
+  provisioner "shell" {
+    script          = "${path.root}/scripts/install-nginx.sh"
+    execute_command = "chmod +x {{ .Path }}; sudo {{ .Path }}"
+  }
+
+  post-processor "manifest" {
+    output     = "manifest.json"
+    strip_path = true
+    custom_data = {
+      os = "ubuntu"
+    }
   }
 }
